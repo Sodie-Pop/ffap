@@ -27,7 +27,7 @@ list    gZoneSize;              // full size of each zone
 list    gZoneWeight;            // relative chance of each zone
 
 integer gLine;
-key     gQuery;
+key     gQuery = NULL_KEY;
 integer gLoaded;
 
 // --- State -------------------------------------------------------------------
@@ -43,13 +43,13 @@ list    gLive;                  // keys of this spawner's cards that are still o
 integer gChannel;               // cards say "DIED" here when they go
 vector  gSpot;                  // landing spot waiting for a card
 
-key     gHbReq;
-key     gMintReq;
-key     gLinkReq;
+key     gHbReq = NULL_KEY;
+key     gMintReq = NULL_KEY;
+key     gLinkReq = NULL_KEY;
 
 integer gMenuChannel;
 integer gMenuListen;
-key     gMenuUser;
+key     gMenuUser = NULL_KEY;
 
 integer is_on(string value)
 {

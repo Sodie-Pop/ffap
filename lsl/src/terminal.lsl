@@ -13,11 +13,11 @@ string  FFAP_KIND = "terminal";
 string  TITLE = "FFAP Office";
 integer SESSION_SECONDS = 60;
 
-key     gUser;          // avatar using the terminal now, or NULL_KEY
+key     gUser = NULL_KEY;          // avatar using the terminal now, or NULL_KEY
 integer gBusyUntil;     // unix time the current user's turn ends
 integer gChannel;
 integer gListen;
-key     gReq;
+key     gReq = NULL_KEY;
 string  gReqKind;       // what gReq asked for: balance, register, link, code
 
 release()

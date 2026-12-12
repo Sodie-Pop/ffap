@@ -35,15 +35,15 @@ list    gObjects;
 list    gDisplays;
 
 integer gLine;
-key     gQuery;
-key     gConfigKey;             // asset key of the notecard, to notice edits
+key     gQuery = NULL_KEY;
+key     gConfigKey = NULL_KEY;             // asset key of the notecard, to notice edits
 integer gLoaded;
 integer gSynced;
 string  gStatus;                // merchant status from the server: approved, pending, blocked
 integer gDebitOk;               // owner granted debit, so L$ can be refunded
 
 // --- One customer at a time ----------------------------------------------------
-key     gUser;
+key     gUser = NULL_KEY;
 integer gBusyUntil;
 integer gChannel;
 integer gListen;
@@ -53,10 +53,10 @@ string  gRef;                   // identifies one purchase attempt, so a retry i
 integer gRetries;
 integer gRetryAt;
 
-key     gReq;
+key     gReq = NULL_KEY;
 string  gReqKind;               // purchase or refund
-key     gSyncReq;
-key     gLinkReq;
+key     gSyncReq = NULL_KEY;
+key     gLinkReq = NULL_KEY;
 
 string clean(string text)
 {

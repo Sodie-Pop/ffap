@@ -14,7 +14,7 @@ float   TOUCH_RANGE = 5.0;      // metres
 
 // One request at a time; others who touch meanwhile wait their turn.
 list    gWaiting;               // avatar keys, oldest first
-key     gReq;
+key     gReq = NULL_KEY;
 
 send_next()
 {

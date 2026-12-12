@@ -12,7 +12,7 @@
 
 //#include "api.lsl"
 
-vector  FINAL_SCALE = <0.5, 0.5, 0.5>;
+vector  FINAL_SCALE = ZERO_VECTOR;  // size once placed; ZERO_VECTOR keeps the size the card was built at
 float   TOUCH_RANGE = 3.0;      // metres. Walking into the card always works.
 integer MAX_RETRIES = 5;        // attempts when the server cannot be reached
 integer RETRY_SECONDS = 30;
@@ -24,8 +24,8 @@ integer gHover;
 integer gDieAt;         // unix time the card expires
 integer gArmed;         // FALSE when rezzed by hand for editing
 
-key     gCollector;
-key     gReq;
+key     gCollector = NULL_KEY;
+key     gReq = NULL_KEY;
 integer gRetries;
 integer gRetryAt;       // unix time of the next retry, 0 if none is waiting
 integer gPhantom;
@@ -113,7 +113,7 @@ default
             return;
         }
 
-        llSetScale(FINAL_SCALE);
+        if (FINAL_SCALE != ZERO_VECTOR) llSetScale(FINAL_SCALE);
         if (spin > 0.0) llTargetOmega(<0.0, 0.0, 1.0>, TWO_PI / spin, 1.0);
         show(TRUE);
 

@@ -49,6 +49,15 @@ describe('the real scripts', () => {
     }
   });
 
+  it('initialises every key global', () => {
+    // In LSL an uninitialised key is an empty string, not NULL_KEY, so a check such as
+    // `gReq != NULL_KEY` is true from the start. That silently stopped the spawner minting.
+    for (const file of sources) {
+      const bare = build(file).match(/^key\s+\w+\s*;.*$/gm) ?? [];
+      expect(bare, file).toEqual([]);
+    }
+  });
+
   it('keeps every secret out of the scripts that do not sign', () => {
     for (const file of unsignedScripts) {
       const out = build(file);

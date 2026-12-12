@@ -25,7 +25,7 @@ string  gFfapSecret;
 // Used only by the ffap_unenrolled state.
 integer gFfapEnrollChannel;
 integer gFfapEnrollListen;
-key     gFfapEnrollReq;
+key     gFfapEnrollReq = NULL_KEY;
 
 // TRUE if this object has a key. Call in state_entry before any request.
 integer ffap_load_key()

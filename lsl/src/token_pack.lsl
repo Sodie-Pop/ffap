@@ -20,7 +20,7 @@ integer gTokens;
 
 integer gChannel;
 integer gListen;
-key     gReq;
+key     gReq = NULL_KEY;
 string  gReqKind;       // check or claim
 string  gTyped;         // code being checked
 

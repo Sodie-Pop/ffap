@@ -20,7 +20,7 @@ integer gReady;                 // TRUE once debit permission is granted
 
 // Payments waiting for the server, oldest first: [buyer, L$, reference, attempts, ...]
 list    gQueue;
-key     gReq;
+key     gReq = NULL_KEY;
 integer gRetryAt;
 
 show_status()

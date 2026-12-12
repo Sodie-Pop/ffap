@@ -32,6 +32,7 @@ export function createWorld(overrides: Partial<Config> = {}): TestWorld {
     buildSecrets: new Map([[BUILD_ID, BUILD_SECRET]]),
     adminAvatars: new Set(),
     requireSlHeaders: true,
+    officeUrl: 'https://maps.secondlife.com/secondlife/Fenfarg/146/27/64',
     ...overrides,
   };
   const db = openDb(':memory:');

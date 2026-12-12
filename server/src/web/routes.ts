@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import { csrf } from 'hono/csrf';
@@ -5,8 +7,9 @@ import { html } from 'hono/html';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Deps } from '../deps.ts';
 import { adminRoutes } from './admin.ts';
+import { homePage } from './home.ts';
 import { formatSlt } from '../util/slt.ts';
-import { page, siteCss, type Html } from './layout.ts';
+import { getOfficeUrl, page, siteCss, type Html } from './layout.ts';
 import { merchantRoutes } from './merchant.ts';
 import { frenzyJs, MODE_LABELS, ownerRoutes } from './owner.ts';
 import { formatTime, SESSION_COOKIE, sessionGuards, type WebEnv } from './session.ts';
@@ -81,7 +84,7 @@ export function webRoutes(deps: Deps): Hono<WebEnv> {
           <td>${(e.region ?? '').replace(/\s*\(.*$/, '')}</td>
           <td class="num">up to ${e.cap}</td>
           <td>${e.active
-            ? html`<strong>${e.active.mult}x ${MODE_LABELS[e.active.value_mode]}</strong> until ${formatSlt(e.active.ends_at)}`
+            ? html`<span class="frenzy-on">${e.active.mult}x ${MODE_LABELS[e.active.value_mode]}</span> until ${formatSlt(e.active.ends_at)}`
             : e.next
               ? html`${e.next.mult}x ${MODE_LABELS[e.next.value_mode]} at ${formatSlt(e.next.starts_at)}`
               : ''}</td></tr>`,
@@ -89,26 +92,39 @@ export function webRoutes(deps: Deps): Hono<WebEnv> {
     </table></div>`;
   };
 
-  app.get('/', (c) =>
-    c.html(page('Fantastic Food Assistance Program', html`<h1>Fantastic Food Assistance Program</h1>
-      <p>Collect F$ cards scattered around Second Life and spend them at participating vendors.
-        Apply at any FFAP terminal in world. It takes one click and you start with a welcome bonus.</p>
-      <h2>Where to find cards</h2>
-      ${directoryList(5)}
-      <p><a href="/directory">See all places</a></p>
-      <p class="muted">To sign in, touch an FFAP terminal in world and open the link it gives you.</p>`)),
-  );
+  // The few images the site uses, read once at start-up. The service runs from the repo root.
+  const images = new Map<string, Buffer>();
+  for (const name of ['logo.png', 'card-front.png']) {
+    const file = join(process.cwd(), 'server', 'assets', 'img', name);
+    if (existsSync(file)) images.set(name, readFileSync(file));
+  }
+  app.get('/assets/img/:name', (c) => {
+    const image = images.get(c.req.param('name'));
+    if (!image) return c.notFound();
+    return c.body(new Uint8Array(image), 200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+  });
+
+  app.get('/', (c) => c.html(homePage(directoryList(5))));
 
   app.get('/directory', (c) => {
     c.header('Refresh', '60');
-    return c.html(page('Where to find cards', html`<h1>Where to find cards</h1>
-      <p class="muted">Parcels spawning FFAP cards right now. Times are in SLT. This page refreshes every minute.</p>
+    return c.html(page('Parcel Directory', html`<p class="section-label">Live Data Feed — Parcel Status</p>
+      <h1>Participating Parcels</h1>
+      <p class="muted">Parcels distributing FFAP cards right now. Times are in SLT. This page refreshes every minute.</p>
       ${directoryList()}`));
   });
 
   app.get('/signed-out', (c) =>
-    c.html(page('Signed out', html`<h1>You are signed out</h1>
-      <p>Touch an FFAP terminal in world and open the link it gives you to sign in.</p>`)),
+    c.html(page('Sign in from in world', html`<p class="section-label">Identity Verification — Form FFAP-2</p>
+      <h1>Sign in from in world</h1>
+      <div class="card">
+        <p>The portals have no passwords. The Office verifies who you are where it can see you: in Second Life.</p>
+        <p><strong>Beneficiaries:</strong> touch any FFAP terminal and choose <em>My Account</em>.<br />
+          <strong>Parcel owners:</strong> touch your spawner and choose <em>My Account</em>.<br />
+          <strong>Vendors:</strong> touch your vendor and choose <em>My Account</em>.</p>
+        <p class="muted">You are handed a link that works once and lasts five minutes. Open it and you are signed in for a day.</p>
+      </div>
+      <p><a href="${getOfficeUrl()}" class="btn" rel="noopener">Visit the Fenfarg FFAP Office</a></p>`)),
   );
 
   // Opening the link only shows a confirmation; the token is used up by the POST below.

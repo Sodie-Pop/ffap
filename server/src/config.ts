@@ -13,6 +13,8 @@ export interface Config {
   adminAvatars: ReadonlySet<string>;
   /** Reject object requests that lack consistent X-SecondLife-* headers. */
   requireSlHeaders: boolean;
+  /** Where the site's "FFAP Office" links go: a Second Life map link. */
+  officeUrl: string;
 }
 
 const MIN_SECRET_LENGTH = 32;
@@ -61,6 +63,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     adminAvatars.add(key);
   }
 
+  const officeUrl = env.FFAP_OFFICE_URL ?? 'https://maps.secondlife.com/secondlife/Fenfarg/146/27/64';
+  if (!/^https:\/\/maps\.secondlife\.com\/secondlife\/[A-Za-z0-9%+._~/-]+$/.test(officeUrl)) {
+    throw new Error('FFAP_OFFICE_URL must be a link starting with https://maps.secondlife.com/secondlife/');
+  }
+
   return {
     env: mode,
     port,
@@ -69,5 +76,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     buildSecrets,
     adminAvatars,
     requireSlHeaders: mode === 'production' || env.FFAP_REQUIRE_SL_HEADERS === 'true',
+    officeUrl,
   };
 }

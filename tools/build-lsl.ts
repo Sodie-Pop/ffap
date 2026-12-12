@@ -38,6 +38,24 @@ export function placeholderValues(settings: BuildSettings): Record<string, strin
   };
 }
 
+export const SECRET_PLACEHOLDERS = { BUILD_SECRET: 'PASTE_BUILD_SECRET_HERE', LSD_PASS: 'PASTE_LSD_PASS_HERE' } as const;
+
+/** The same values with the two secrets replaced by obvious placeholders. */
+export function redactedValues(values: Record<string, string>): Record<string, string> {
+  return { ...values, ...SECRET_PLACEHOLDERS };
+}
+
+/**
+ * The two source lines that hold secrets, exactly as they appear in a built script.
+ * Pasting these over the placeholder lines of a redacted script makes it the real one.
+ */
+export function secretLines(values: Record<string, string>): string {
+  return [
+    `string  FFAP_BUILD_SECRET = "${values.BUILD_SECRET}";`,
+    `string  FFAP_LSD_PASS     = "${values.LSD_PASS}";`,
+  ].join('\n');
+}
+
 export function validateSettings(settings: BuildSettings): void {
   if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(settings.apiBase.replace(/\/+$/, ''))) {
     throw new Error('apiBase must be an https origin such as https://ffap.cash');
@@ -99,17 +117,26 @@ function main(): void {
   const outDir = join(root, 'dist');
   mkdirSync(outDir, { recursive: true });
 
+  // A second copy of every script with the secrets left out, for uploading by a tool or a
+  // helper that should not see them. The owner pastes the two secret lines in afterwards.
+  const redactedDir = join(outDir, 'redacted');
+  mkdirSync(redactedDir, { recursive: true });
+
+  const readLib = (name: string): string => readFileSync(join(root, 'lib', name), 'utf8');
   const sources = existsSync(srcDir) ? readdirSync(srcDir).filter((f) => f.endsWith('.lsl')).sort() : [];
   for (const file of sources) {
-    const built = buildScript(
-      readFileSync(join(srcDir, file), 'utf8'),
-      (name) => readFileSync(join(root, 'lib', name), 'utf8'),
-      values,
-    );
-    writeFileSync(join(outDir, file), `// FFAP build ${settings.buildId}. Generated file: edit lsl/src instead.\n${built}\n`);
+    const source = readFileSync(join(srcDir, file), 'utf8');
+    const header = `// FFAP build ${settings.buildId}. Generated file: edit lsl/src instead.\n`;
+    writeFileSync(join(outDir, file), `${header}${buildScript(source, readLib, values)}\n`);
+    writeFileSync(join(redactedDir, file), `${header}${buildScript(source, readLib, redactedValues(values))}\n`);
     console.log(`built lsl/dist/${file}`);
   }
+  writeFileSync(
+    join(outDir, 'paste-these-lines.txt'),
+    `Replace the two placeholder lines near the top of a redacted script with these.\nKeep this file private.\n\n${secretLines(values)}\n`,
+  );
   console.log(`${sources.length} script(s) built for ${values.API_BASE}, build ${settings.buildId}`);
+  console.log('Copies without secrets are in lsl/dist/redacted; the lines to paste into them are in lsl/dist/paste-these-lines.txt');
 }
 
 if (import.meta.main) {

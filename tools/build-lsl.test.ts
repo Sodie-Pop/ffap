@@ -1,7 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildScript, placeholderValues, validateSettings, type BuildSettings } from './build-lsl.ts';
+import {
+  buildScript,
+  placeholderValues,
+  redactedValues,
+  secretLines,
+  validateSettings,
+  type BuildSettings,
+} from './build-lsl.ts';
 
 const settings: BuildSettings = {
   apiBase: 'https://ffap.cash/',
@@ -44,6 +51,24 @@ describe('the real scripts', () => {
     expect(card).not.toContain(settings.buildSecret);
     expect(card).not.toContain(values.LSD_PASS);
     expect(card).not.toContain('llHMAC');
+  });
+
+  it('can build copies with no secret in them that become the real script when two lines are pasted', () => {
+    const lines = secretLines(values);
+    for (const file of sources.filter((f) => f !== 'card.lsl')) {
+      const real = build(file);
+      const redacted = buildScript(
+        readFileSync(join(root, 'src', file), 'utf8'),
+        (name) => readFileSync(join(root, 'lib', name), 'utf8'),
+        redactedValues(values),
+      );
+      expect(redacted, file).not.toContain(settings.buildSecret);
+      expect(redacted, file).not.toContain(values.LSD_PASS);
+
+      const placeholderLines = secretLines(redactedValues(values));
+      expect(redacted, file).toContain(placeholderLines);
+      expect(redacted.replace(placeholderLines, lines), file).toBe(real);
+    }
   });
 
   it('gives signing scripts the enrollment state exactly once, after their own states', () => {

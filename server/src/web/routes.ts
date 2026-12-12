@@ -5,8 +5,10 @@ import { html } from 'hono/html';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Deps } from '../deps.ts';
 import { adminRoutes } from './admin.ts';
-import { page, siteCss } from './layout.ts';
+import { formatSlt } from '../util/slt.ts';
+import { page, siteCss, type Html } from './layout.ts';
 import { merchantRoutes } from './merchant.ts';
+import { frenzyJs, MODE_LABELS, ownerRoutes } from './owner.ts';
 import { formatTime, SESSION_COOKIE, sessionGuards, type WebEnv } from './session.ts';
 
 /** What each kind of ledger transaction is called on a player's statement. */
@@ -57,13 +59,49 @@ export function webRoutes(deps: Deps): Hono<WebEnv> {
     c.body(siteCss, 200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }),
   );
 
+  app.get('/assets/frenzy.js', (c) =>
+    c.body(frenzyJs, 200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }),
+  );
+
   app.get('/healthz', (c) => c.text('ok'));
+
+  /** The public list of places to collect cards. `limit` shortens it for the homepage. */
+  const directoryList = (limit?: number): Html => {
+    const entries = deps.frenzies.directory();
+    const shown = limit === undefined ? entries : entries.slice(0, limit);
+    if (shown.length === 0) return html`<p class="muted">No parcels are spawning cards right now. Check back soon.</p>`;
+    return html`<div class="table-wrap"><table>
+      <thead><tr><th>Place</th><th>Region</th><th class="num">Cards</th><th>Frenzy</th></tr></thead>
+      <tbody>${shown.map(
+        (e) => html`<tr>
+          <td>${e.public_slurl ? html`<a href="${e.public_slurl}" rel="noopener">${e.name ?? 'Unnamed parcel'}</a>` : (e.name ?? 'Unnamed parcel')}</td>
+          <td>${(e.region ?? '').replace(/\s*\(.*$/, '')}</td>
+          <td class="num">up to ${e.cap}</td>
+          <td>${e.active
+            ? html`<strong>${e.active.mult}x ${MODE_LABELS[e.active.value_mode]}</strong> until ${formatSlt(e.active.ends_at)}`
+            : e.next
+              ? html`${e.next.mult}x ${MODE_LABELS[e.next.value_mode]} at ${formatSlt(e.next.starts_at)}`
+              : ''}</td></tr>`,
+      )}</tbody>
+    </table></div>`;
+  };
 
   app.get('/', (c) =>
     c.html(page('Fantastic Food Assistance Program', html`<h1>Fantastic Food Assistance Program</h1>
-      <p>Collect F$ cards in Second Life and spend them at participating vendors.</p>
+      <p>Collect F$ cards scattered around Second Life and spend them at participating vendors.
+        Apply at any FFAP terminal in world. It takes one click and you start with a welcome bonus.</p>
+      <h2>Where to find cards</h2>
+      ${directoryList(5)}
+      <p><a href="/directory">See all places</a></p>
       <p class="muted">To sign in, touch an FFAP terminal in world and open the link it gives you.</p>`)),
   );
+
+  app.get('/directory', (c) => {
+    c.header('Refresh', '60');
+    return c.html(page('Where to find cards', html`<h1>Where to find cards</h1>
+      <p class="muted">Parcels spawning FFAP cards right now. Times are in SLT. This page refreshes every minute.</p>
+      ${directoryList()}`));
+  });
 
   app.get('/signed-out', (c) =>
     c.html(page('Signed out', html`<h1>You are signed out</h1>
@@ -133,6 +171,7 @@ export function webRoutes(deps: Deps): Hono<WebEnv> {
                 </table></div>`}
             ${older ? html`<p><a href="/me?before=${older}">Older</a></p>` : ''}`
         : html`<div class="card"><p>You are not registered yet. Touch an FFAP terminal in world to apply.</p></div>`}
+      ${deps.frenzies.parcelsOf(session.avatarKey).length > 0 ? html`<p><a href="/owner">My parcels</a></p>` : ''}
       ${deps.shop.merchantStatus(session.avatarKey) ? html`<p><a href="/merchant">My vendors</a></p>` : ''}
       ${isAdmin ? html`<p><a href="/admin">Admin panel</a></p>` : ''}
       <form method="post" action="/logout">
@@ -149,6 +188,7 @@ export function webRoutes(deps: Deps): Hono<WebEnv> {
 
   app.route('/admin', adminRoutes(deps));
   app.route('/merchant', merchantRoutes(deps));
+  app.route('/owner', ownerRoutes(deps));
 
   return app;
 }

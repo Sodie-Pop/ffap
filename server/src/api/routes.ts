@@ -140,7 +140,7 @@ export function apiRoutes(deps: Deps): Hono<Env> {
       z: Number(form.string('z', 16)) || 0,
       declared: form.integer('declared', 0, 1000),
     });
-    return text(c, okLine(result.cap, result.live, GAME.spawnIntervalSeconds, GAME.heartbeatSeconds));
+    return text(c, okLine(result.cap, result.live, result.interval, result.nextHeartbeat));
   });
 
   // Asks for card tokens. Reply: OK|card lifetime in seconds|token:value|token:value...
@@ -161,6 +161,22 @@ export function apiRoutes(deps: Deps): Hono<Env> {
     const form = new Form(await c.req.text());
     const result = deps.cards.collect(form.string('token', 64), form.uuid('avatar'));
     return text(c, okLine(result.value, result.balance));
+  });
+
+  // --- Token seller ----------------------------------------------------------
+
+  // A seller reports L$ it was paid for frenzy tokens. The amount must be an exact multiple of the
+  // token price; otherwise the reply is ERR|BAD_AMOUNT and the seller gives the L$ back.
+  // Reply: OK|tokens credited|buyer's token balance
+  app.post('/seller/credit', signed('seller'), (c) => {
+    const form = c.get('form');
+    const result = deps.frenzies.creditLindenSale(
+      c.get('object'),
+      form.uuid('buyer'),
+      form.integer('lindens', 1, 1_000_000),
+      form.string('ref', 64),
+    );
+    return text(c, okLine(result.tokens, result.balance));
   });
 
   // --- Vendor ----------------------------------------------------------------

@@ -6,7 +6,7 @@ import type { Ledger } from '../ledger/ledger.ts';
 import { ApiError } from '../protocol/wire.ts';
 import { randomToken, sha256Hex } from '../util/crypto.ts';
 import type { Clock } from '../util/ids.ts';
-import { cardValueFor, cardWeightTotal, effectiveCap, GAME, mintsPerMinute, parcelCap, splitShares } from './rules.ts';
+import { cardValueFor, cardWeightTotal, effectiveCap, GAME, mintsPerMinute, parcelCap, splitShares, spawnInterval, type ValueMode } from './rules.ts';
 
 export interface HeartbeatInput {
   parcelId: string;
@@ -17,6 +17,21 @@ export interface HeartbeatInput {
   z: number;
   /** The most cards this spawner's owner wants it to hold. Also its weight when sharing a parcel. */
   declared: number;
+}
+
+/** What the card game needs to know about frenzies. Implemented by Frenzies. */
+export interface FrenzySource {
+  activeFor(parcelId: string): { mult: number; valueMode: ValueMode; endsAt: number } | undefined;
+  secondsToNextChange(parcelId: string): number | undefined;
+}
+
+export interface HeartbeatResult {
+  cap: number;
+  live: number;
+  /** Seconds the spawner should leave between cards. */
+  interval: number;
+  /** Seconds until the spawner should report again. */
+  nextHeartbeat: number;
 }
 
 export interface IssuedCard {
@@ -34,12 +49,14 @@ export class CardGame {
   private readonly ledger: Ledger;
   private readonly accounts: Accounts;
   private readonly now: Clock;
+  private readonly frenzies: FrenzySource;
 
-  constructor(db: Db, ledger: Ledger, accounts: Accounts, now: Clock) {
+  constructor(db: Db, ledger: Ledger, accounts: Accounts, now: Clock, frenzies: FrenzySource) {
     this.db = db;
     this.ledger = ledger;
     this.accounts = accounts;
     this.now = now;
+    this.frenzies = frenzies;
   }
 
   /** Registers an avatar, granting the starting balance the first time only. */
@@ -60,7 +77,7 @@ export class CardGame {
   }
 
   /** Records where a spawner is and returns how many live cards it may hold. */
-  heartbeat(spawner: ObjectRow, input: HeartbeatInput): { cap: number; live: number } {
+  heartbeat(spawner: ObjectRow, input: HeartbeatInput): HeartbeatResult {
     const now = this.now();
     const run = this.db.transaction(() => {
       this.db
@@ -98,7 +115,15 @@ export class CardGame {
       const row = this.db.prepare('SELECT effective_cap FROM spawners WHERE key_id = ?').get(spawner.key_id) as {
         effective_cap: number;
       };
-      return { cap: row.effective_cap, live: this.liveCards(spawner.key_id) };
+      // Report again when a frenzy starts or ends, so the spawner picks the change up promptly.
+      const toChange = this.frenzies.secondsToNextChange(input.parcelId);
+      const nextHeartbeat = toChange === undefined ? GAME.heartbeatSeconds : Math.min(GAME.heartbeatSeconds, toChange + 2);
+      return {
+        cap: row.effective_cap,
+        live: this.liveCards(spawner.key_id),
+        interval: spawnInterval(this.frenzies.activeFor(input.parcelId)?.mult),
+        nextHeartbeat: Math.max(30, nextHeartbeat),
+      };
     });
     return run.immediate();
   }
@@ -131,10 +156,12 @@ export class CardGame {
           .get(spawner.key_id, now - 60) as { n: number }
       ).n;
 
+      const frenzy = state.parcel_id ? this.frenzies.activeFor(state.parcel_id) : undefined;
+      const mode: ValueMode = frenzy?.valueMode ?? 'normal';
       const room = Math.min(
         Math.min(count, GAME.maxMintBatch),
         cap - this.liveCards(spawner.key_id),
-        mintsPerMinute() - issuedLastMinute,
+        mintsPerMinute(frenzy?.mult) - issuedLastMinute,
       );
 
       const insert = this.db.prepare(
@@ -143,7 +170,7 @@ export class CardGame {
       );
       const cards: IssuedCard[] = [];
       for (let i = 0; i < room; i++) {
-        const card = { token: randomToken(18), value: cardValueFor(randomInt(cardWeightTotal())) };
+        const card = { token: randomToken(18), value: cardValueFor(randomInt(cardWeightTotal(mode)), mode) };
         insert.run(sha256Hex(card.token), spawner.key_id, state.parcel_id, card.value, now, now + GAME.cardTtlSeconds);
         cards.push(card);
       }
@@ -244,9 +271,11 @@ export class CardGame {
       )
       .all(parcelId, this.now() - GAME.spawnerStaleSeconds) as Array<{ key_id: string; declared_share: number; z: number }>;
 
-    const total = parcelCap(parcel.area, present.map((s) => s.z), parcel.manual_cap);
+    // A frenzy multiplies the parcel's cap and what each owner declared along with it.
+    const mult = this.frenzies.activeFor(parcelId)?.mult ?? 1;
+    const total = parcelCap(parcel.area, present.map((s) => s.z), parcel.manual_cap, mult);
     const shares = splitShares(total, present.map((s) => s.declared_share));
     const update = this.db.prepare('UPDATE spawners SET effective_cap = ? WHERE key_id = ?');
-    present.forEach((s, i) => update.run(effectiveCap(shares[i]!, s.declared_share), s.key_id));
+    present.forEach((s, i) => update.run(effectiveCap(shares[i]!, s.declared_share * mult), s.key_id));
   }
 }

@@ -5,6 +5,7 @@ import { ObjectAuth } from './auth/objects.ts';
 import { Sessions } from './auth/sessions.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db/db.ts';
+import { Frenzies } from './frenzy/frenzies.ts';
 import { CardGame } from './game/cards.ts';
 import { Ledger } from './ledger/ledger.ts';
 import { Shop } from './shop/shop.ts';
@@ -23,12 +24,14 @@ export interface Deps {
   adminAuth: AdminAuth;
   admin: Admin;
   shop: Shop;
+  frenzies: Frenzies;
 }
 
 export function createDeps(config: Config, db: Db, now: Clock = systemClock): Deps {
   const ledger = new Ledger(db, now);
   const accounts = new Accounts(db, now);
   const objects = new ObjectAuth(db, config, now);
+  const frenzies = new Frenzies(db, ledger, accounts, now);
   return {
     config,
     db,
@@ -37,7 +40,8 @@ export function createDeps(config: Config, db: Db, now: Clock = systemClock): De
     accounts,
     objects,
     sessions: new Sessions(db, now),
-    cards: new CardGame(db, ledger, accounts, now),
+    cards: new CardGame(db, ledger, accounts, now, frenzies),
+    frenzies,
     adminAuth: new AdminAuth(db, config, now),
     admin: new Admin(db, ledger, accounts, objects, now),
     shop: new Shop(db, ledger, accounts, now, (avatarKey) => config.adminAvatars.has(avatarKey)),

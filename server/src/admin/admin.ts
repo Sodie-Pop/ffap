@@ -33,6 +33,7 @@ export interface ParcelRow {
   owner_key: string | null;
   area: number;
   manual_cap: number;
+  merged_into: string | null;
   last_seen: number;
   spawners: number;
 }
@@ -148,6 +149,25 @@ export class Admin {
     const changed =
       this.db.prepare('UPDATE parcels SET manual_cap = ? WHERE parcel_id = ?').run(cap, parcelId).changes === 1;
     if (changed) writeAudit(this.db, this.now(), `admin:${adminKey}`, 'parcel_cap_set', parcelId, { cap });
+    return changed;
+  }
+
+  /**
+   * Lists a parcel under another parcel in the public directory, for a venue that spans
+   * several parcels. An empty target undoes it.
+   */
+  setParcelMerge(adminKey: string, parcelId: string, targetId: string | null): boolean {
+    if (targetId !== null) {
+      const target = this.db.prepare('SELECT merged_into FROM parcels WHERE parcel_id = ?').get(targetId) as
+        | { merged_into: string | null }
+        | undefined;
+      if (!target || targetId === parcelId || target.merged_into !== null) {
+        throw new ApiError(400, 'BAD_REQUEST', 'Choose a different parcel that is not itself listed under another');
+      }
+    }
+    const changed =
+      this.db.prepare('UPDATE parcels SET merged_into = ? WHERE parcel_id = ?').run(targetId, parcelId).changes === 1;
+    if (changed) writeAudit(this.db, this.now(), `admin:${adminKey}`, 'parcel_merge_set', parcelId, { into: targetId });
     return changed;
   }
 

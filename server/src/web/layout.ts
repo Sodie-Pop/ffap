@@ -26,7 +26,7 @@ export function page(title: string, body: Html, nav: Nav = 'none'): Html {
   <body>
     <header class="site-header">
       <a class="brand" href="/">FFAP</a>
-      <nav>${links}</nav>
+      <nav><a href="/directory">Find cards</a>${links}</nav>
     </header>
     <main class="${nav === 'admin' ? 'wide' : ''}">${body}</main>
   </body>

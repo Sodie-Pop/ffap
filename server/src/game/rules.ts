@@ -11,8 +11,8 @@ export const GAME = {
   cardTtlSeconds: 600,
   /** One new card per spawner per this many seconds. */
   spawnIntervalSeconds: 10,
-  /** How often a spawner should send a heartbeat. */
-  heartbeatSeconds: 120,
+  /** How often a spawner should send a heartbeat. Also the longest a "start now" frenzy takes to show. */
+  heartbeatSeconds: 60,
   /** A spawner silent for longer than this no longer counts on its parcel. */
   spawnerStaleSeconds: 240,
   /** Most card tokens handed out by a single mint call. */
@@ -35,15 +35,59 @@ export const GAME = {
   ] as ReadonlyArray<readonly [value: number, weight: number]>,
 } as const;
 
-/** Total live cards a parcel may hold across all its spawners. */
-export function parcelCap(area: number, spawnerHeights: number[], manualCap = 0): number {
-  if (manualCap > 0) return Math.min(manualCap, GAME.maxParcelCap);
+export const VALUE_MODES = ['normal', 'extra', 'max', 'obama'] as const;
+export type ValueMode = (typeof VALUE_MODES)[number];
 
-  const base = Math.max(1, Math.floor(Math.max(0, area) / GAME.capAreaDivisor) + GAME.capAreaAdd);
-  const spread =
-    spawnerHeights.length > 1 ? Math.max(...spawnerHeights) - Math.min(...spawnerHeights) : 0;
-  const total = spread >= GAME.heightBonusMeters ? Math.ceil(base * GAME.heightBonusFactor) : base;
-  return Math.min(total, GAME.maxParcelCap);
+/** Card value odds during a frenzy, by the value mode its owner paid for. Same units as GAME.cardValues. */
+export const VALUE_PROFILES: Record<ValueMode, ReadonlyArray<readonly [value: number, weight: number]>> = {
+  normal: GAME.cardValues,
+  extra: [[1, 600], [5, 180], [10, 140], [25, 70], [50, 10]],
+  max: [[1, 300], [5, 340], [10, 200], [25, 140], [50, 20]],
+  obama: [[1, 100], [5, 250], [10, 350], [25, 250], [50, 50]],
+};
+
+export const FRENZY = {
+  /** What one frenzy token costs. */
+  lindenPerToken: 100,
+  fsPerToken: 1000,
+  /** A frenzy multiplies the spawn rate and the parcel cap by a whole number in this range. */
+  minMult: 1,
+  maxMult: 5,
+  /** Length in minutes: a multiple of the step, within the limits. */
+  durationStep: 10,
+  minDuration: 10,
+  maxDuration: 180,
+  /** Extra tokens for better card values, added to the rate cost. */
+  tierCost: { normal: 0, extra: 1, max: 2, obama: 4 } as Record<ValueMode, number>,
+  /** A frenzy booked for later must start at least this far ahead, and no further than the limit. */
+  minLeadSeconds: 300,
+  maxAheadSeconds: 30 * 86400,
+  /** Spawners never rez cards faster than this, whatever the multiplier. */
+  minIntervalSeconds: 2,
+} as const;
+
+/** Tokens a frenzy costs: one per extra multiple of the rate per 20 minutes, plus the value tier. */
+export function frenzyCost(mult: number, durationMinutes: number, mode: ValueMode): number {
+  return Math.ceil((mult - 1) * (durationMinutes / 20) + FRENZY.tierCost[mode]);
+}
+
+/** Seconds between cards for a spawner under a rate multiplier. */
+export function spawnInterval(mult = 1): number {
+  return Math.max(FRENZY.minIntervalSeconds, Math.round(GAME.spawnIntervalSeconds / mult));
+}
+
+/** Total live cards a parcel may hold across all its spawners. A frenzy multiplies it. */
+export function parcelCap(area: number, spawnerHeights: number[], manualCap = 0, mult = 1): number {
+  let total: number;
+  if (manualCap > 0) {
+    total = manualCap;
+  } else {
+    const base = Math.max(1, Math.floor(Math.max(0, area) / GAME.capAreaDivisor) + GAME.capAreaAdd);
+    const spread =
+      spawnerHeights.length > 1 ? Math.max(...spawnerHeights) - Math.min(...spawnerHeights) : 0;
+    total = spread >= GAME.heightBonusMeters ? Math.ceil(base * GAME.heightBonusFactor) : base;
+  }
+  return Math.min(Math.ceil(total * mult), GAME.maxParcelCap);
 }
 
 /**
@@ -66,23 +110,22 @@ export function effectiveCap(share: number, declared: number): number {
   return declared > 0 ? Math.min(share, Math.floor(declared)) : share;
 }
 
-/** How many cards a spawner may be issued per minute at the normal rate. */
+/** How many cards a spawner may be issued per minute. */
 export function mintsPerMinute(rateMultiplier = 1): number {
-  return Math.ceil((60 / GAME.spawnIntervalSeconds) * rateMultiplier);
+  return Math.ceil(60 / spawnInterval(rateMultiplier));
 }
 
-const TOTAL_WEIGHT = GAME.cardValues.reduce((sum, [, weight]) => sum + weight, 0);
-
-/** Picks a card value. `roll` must be a whole number from 0 up to, not including, cardWeightTotal(). */
-export function cardValueFor(roll: number): number {
+/** Picks a card value. `roll` must be a whole number from 0 up to, not including, cardWeightTotal(mode). */
+export function cardValueFor(roll: number, mode: ValueMode = 'normal'): number {
+  const profile = VALUE_PROFILES[mode];
   let remaining = roll;
-  for (const [value, weight] of GAME.cardValues) {
+  for (const [value, weight] of profile) {
     if (remaining < weight) return value;
     remaining -= weight;
   }
-  return GAME.cardValues[0]![0];
+  return profile[0]![0];
 }
 
-export function cardWeightTotal(): number {
-  return TOTAL_WEIGHT;
+export function cardWeightTotal(mode: ValueMode = 'normal'): number {
+  return VALUE_PROFILES[mode].reduce((sum, [, weight]) => sum + weight, 0);
 }

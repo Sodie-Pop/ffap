@@ -73,6 +73,20 @@ command line (any kind). It is bound to one avatar and one kind, lasts 15 minute
 | `/v1/vendor/refund` | vendor | `purchase` | `OK|buyer balance` |
 | `/v1/vendor/linden-sale` | vendor | `buyer`, `amount`, `ref` | `OK` |
 
+| `/v1/seller/credit` | seller | `buyer`, `lindens`, `ref` | `OK|tokens credited|buyer's token balance` |
+
+### Frenzies
+
+A frenzy is booked on the web by someone with a working spawner on the parcel. Objects need no
+frenzy logic: while one runs, the heartbeat reply carries a higher cap and a shorter interval,
+mint allows the faster rate, and the server rolls card values from the paid profile. The
+"seconds until next heartbeat" field shrinks so the spawner reports again when a frenzy starts
+or ends (never under 30 seconds).
+
+A token seller reports each L$ payment with a fresh `ref`. The amount must be an exact multiple
+of the token price, or the reply is `BAD_AMOUNT` and the seller gives the L$ back. Sending the
+same `ref` again credits nothing more.
+
 ### Vendors
 
 1. On start, and whenever its notecard changes, the vendor sends its whole catalog with sync.

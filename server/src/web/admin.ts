@@ -16,6 +16,7 @@ const MESSAGES: Record<string, [text: string, tone: 'ok' | 'error']> = {
   revoked: ['Object revoked. It can no longer call the server.', 'ok'],
   cap: ['Parcel cap saved.', 'ok'],
   merchant: ['Merchant status changed.', 'ok'],
+  merge: ['Directory listing saved.', 'ok'],
   invalid: ['That did not work. Check the values and try again.', 'error'],
   funds: ['The account does not hold that much.', 'error'],
   reason: ['A reason is required.', 'error'],
@@ -292,7 +293,7 @@ export function adminRoutes(deps: Deps): Hono<WebEnv> {
           ${flash(c.req.query('m'))}
           <p class="muted">A fixed cap replaces the area-based cap. Set it to 0 to go back to the area-based cap.</p>
           <div class="table-wrap"><table>
-            <thead><tr><th>Parcel</th><th>Region</th><th class="num">Area</th><th class="num">Spawners now</th><th>Last seen</th><th>Fixed cap</th></tr></thead>
+            <thead><tr><th>Parcel</th><th>Region</th><th class="num">Area</th><th class="num">Spawners now</th><th>Last seen</th><th>Fixed cap</th><th>List in directory under</th></tr></thead>
             <tbody>${rows.map(
               (p) => html`<tr>
                 <td>${p.name ?? '(unnamed)'}<div class="key muted">${p.parcel_id}</div></td><td>${p.region ?? ''}</td>
@@ -300,6 +301,10 @@ export function adminRoutes(deps: Deps): Hono<WebEnv> {
                 <td><form method="post" action="/admin/parcels/${p.parcel_id}/cap" class="inline">
                   <input type="hidden" name="_csrf" value="${csrf}" />
                   <input type="number" name="cap" min="0" max="100" step="1" value="${p.manual_cap}" aria-label="Fixed cap" />
+                  <button type="submit" class="secondary">Save</button></form></td>
+                <td><form method="post" action="/admin/parcels/${p.parcel_id}/merge" class="inline">
+                  <input type="hidden" name="_csrf" value="${csrf}" />
+                  <input type="text" name="into" size="36" value="${p.merged_into ?? ''}" placeholder="parcel id, or empty" aria-label="List under parcel" />
                   <button type="submit" class="secondary">Save</button></form></td></tr>`,
             )}</tbody>
           </table></div>
@@ -307,6 +312,21 @@ export function adminRoutes(deps: Deps): Hono<WebEnv> {
         'admin',
       ),
     );
+  });
+
+  app.post('/parcels/:id/merge', requireCsrf, async (c) => {
+    const id = parseUuid(c.req.param('id'));
+    if (!id) return c.notFound();
+    const into = field(await c.req.parseBody(), 'into');
+    let code = 'merge';
+    try {
+      const target = into === '' ? null : parseUuid(into);
+      if (target === null && into !== '') throw new ApiError(400, 'BAD_REQUEST');
+      if (!deps.admin.setParcelMerge(c.get('session').avatarKey, id, target)) return c.notFound();
+    } catch (error) {
+      code = failureCode(error);
+    }
+    return c.redirect(`/admin/parcels?m=${code}`, 303);
   });
 
   app.post('/parcels/:id/cap', requireCsrf, async (c) => {

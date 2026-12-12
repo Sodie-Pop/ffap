@@ -262,4 +262,43 @@ export const migrations: Migration[] = [
       CREATE INDEX purchases_by_buyer ON purchases (buyer_key, id);
     `,
   },
+  {
+    id: 5,
+    name: 'frenzy',
+    sql: `
+      -- A paid window during which a parcel spawns cards faster, holds more, and may
+      -- roll better values. Whether one is running is decided by the clock, not a flag:
+      -- it is active when status is 'booked' and starts_at <= now < ends_at.
+      CREATE TABLE frenzies (
+        id           INTEGER PRIMARY KEY,
+        parcel_id    TEXT NOT NULL REFERENCES parcels (parcel_id),
+        booked_by    TEXT NOT NULL,
+        starts_at    INTEGER NOT NULL,
+        ends_at      INTEGER NOT NULL CHECK (ends_at > starts_at),
+        mult         INTEGER NOT NULL CHECK (mult >= 1),
+        value_mode   TEXT NOT NULL CHECK (value_mode IN ('normal', 'extra', 'max', 'obama')),
+        tokens       INTEGER NOT NULL CHECK (tokens > 0),
+        status       TEXT NOT NULL DEFAULT 'booked' CHECK (status IN ('booked', 'cancelled')),
+        created_at   INTEGER NOT NULL,
+        cancelled_at INTEGER
+      ) STRICT;
+
+      CREATE INDEX frenzies_by_parcel ON frenzies (parcel_id, ends_at);
+
+      -- Frenzy tokens sold for L$ by a token seller object. ref makes a retried report harmless.
+      CREATE TABLE token_sales (
+        ref           TEXT PRIMARY KEY,
+        ts            INTEGER NOT NULL,
+        seller_key_id TEXT NOT NULL REFERENCES objects (key_id),
+        buyer_key     TEXT NOT NULL,
+        lindens       INTEGER NOT NULL,
+        tokens        INTEGER NOT NULL
+      ) STRICT, WITHOUT ROWID;
+
+      -- For the public directory: a map link chosen by the parcel's spawner owner, and an
+      -- admin-set pointer that folds this parcel into another parcel's listing.
+      ALTER TABLE parcels ADD COLUMN public_slurl TEXT;
+      ALTER TABLE parcels ADD COLUMN merged_into TEXT REFERENCES parcels (parcel_id);
+    `,
+  },
 ];

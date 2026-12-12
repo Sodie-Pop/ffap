@@ -1,0 +1,27 @@
+# FFAP Spawner settings
+# Save as a notecard named "FFAP_Spawner_Config" inside the spawner.
+# After editing, touch the spawner and choose Reload.
+
+# The most cards you want this spawner to have out at once.
+# FFAP also limits cards by the size of the parcel, so you may get fewer.
+MaxCards = 15
+
+# How far above the surface a card sits, in metres.
+RezHeightOffset = 0.5
+
+# How far above the top of a zone the search for a surface starts, in metres.
+RayStartAbove = 0.25
+
+# Seconds for a card to turn once. 0 stops the spin.
+SpinTime = 5.0
+
+# Show the card's value floating above it: On or Off.
+HoverText = On
+
+# Zones where cards may appear. Use the FFAP Zone Tool to produce these lines.
+# Zone_Pos is the centre of a box, Zone_Size its full width, depth and height.
+# Zone_Weight is the zone's relative share of the cards; leave it out for equal shares.
+# Repeat the three lines for each zone.
+Zone_Pos    = <128.0, 128.0, 25.0>
+Zone_Size   = <10.0, 10.0, 5.0>
+Zone_Weight = 1

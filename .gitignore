@@ -1,0 +1,23 @@
+node_modules/
+dist/
+coverage/
+
+# Local configuration and secrets: never commit
+.env
+.env.*
+!.env.example
+lsl/build.local.json
+
+# Built LSL contains the injected build secret
+lsl/dist/
+
+# Local databases and data exports
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+data/
+
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

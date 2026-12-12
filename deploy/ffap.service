@@ -1,0 +1,33 @@
+# systemd unit for the FFAP service. Adjust User, paths and the Node binary to the host.
+# Draft: the VPS's existing Node services (trivia, party) are the pattern to follow.
+[Unit]
+Description=FFAP (Fantastic Food Assistance Program) service
+After=network.target
+
+[Service]
+Type=simple
+User=ffapcash
+Group=ffapcash
+WorkingDirectory=/home/ffapcash/app/current
+EnvironmentFile=/home/ffapcash/private/ffap.env
+ExecStart=/opt/sodie-node24/bin/node dist/server/src/main.js
+Restart=on-failure
+RestartSec=3
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/ffapcash/data
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

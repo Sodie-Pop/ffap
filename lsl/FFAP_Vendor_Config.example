@@ -1,0 +1,39 @@
+# FFAP Vendor settings
+# Save as a notecard named "FFAP_Vendor_Config" inside the vendor, next to the items it sells.
+# The vendor reloads by itself when you save this notecard.
+
+# Shown above the vendor and in menus.
+Name = My Shop
+
+# single  one item, optionally also for L$
+# multi   a menu of up to 12 items
+# gacha   pay per pull, random prize
+Mode = single
+
+# Show the name and price floating above the vendor: On or Off.
+HoverText = On
+
+# Optional: a notecard in this vendor to hand out from the Info button (single mode).
+# Info = About My Shop
+
+# Optional: a map link for people who are not registered with FFAP yet.
+# OfficeSLURL = https://maps.secondlife.com/secondlife/Fenfarg/144/28/64
+
+# --- single and multi ----------------------------------------------------------
+# Product = F$ price | object name | name shown to customers | L$ price
+# The object name must match an item in this vendor exactly.
+# The L$ price is optional and only used in single mode. Taking L$ needs your
+# permission to pay out, so the vendor can refund a wrong amount.
+Product = 50 | My Hat (boxed) | Fancy Hat | 100
+
+# In multi mode, add one Product line per item:
+# Product = 20 | My Socks (boxed) | Warm Socks
+# Product = 35 | My Scarf (boxed) | Long Scarf
+
+# --- gacha -----------------------------------------------------------------------
+# Price = F$ per pull
+# Prize = weight | object name | name shown to customers
+# A prize's chance is its weight divided by the total of all weights.
+# Price = 10
+# Prize = 90 | Common Hat (boxed) | Common Hat
+# Prize = 10 | Rare Hat (boxed)   | Rare Hat

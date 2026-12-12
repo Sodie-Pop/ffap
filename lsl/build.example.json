@@ -1,0 +1,5 @@
+{
+  "apiBase": "https://ffap.cash",
+  "buildId": "r1",
+  "buildSecret": "CHANGE_ME_to_the_secret_for_this_build_id_in_FFAP_BUILD_SECRETS"
+}

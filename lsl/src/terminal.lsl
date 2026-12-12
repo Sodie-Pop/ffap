@@ -86,7 +86,7 @@ default
         }
         release();
         gUser = who;
-        send("balance", "/v1/terminal/balance", ffap_kv("avatar", (string)who));
+        send("balance", "/v1/terminal/balance", ffap_kv("avatar", (string)who) + "&" + ffap_kv("name", llKey2Name(who)));
     }
 
     listen(integer channel, string name, key id, string message)
@@ -103,6 +103,10 @@ default
         else if (message == "My Account")
         {
             send("link", "/v1/login-link", ffap_kv("avatar", (string)gUser));
+        }
+        else if (message == "Benefits")
+        {
+            send("claim", "/v1/terminal/claim", ffap_kv("avatar", (string)gUser));
         }
         else if (message == "Spawner Code")
         {
@@ -159,8 +163,8 @@ default
             }
             else
             {
-                menu("Your balance: " + ffap_field(fields, 2) + " F$\n\nMy Account opens your statement on the web.\nSpawner Code and Vendor Code set up an FFAP object you own.",
-                    ["Spawner Code", "Vendor Code", "Close", "My Account"]);
+                menu("Your balance: " + ffap_field(fields, 2) + " F$\n\nBenefits claims your weekly F$.\nMy Account opens your statement on the web.\nSpawner Code and Vendor Code set up an FFAP object you own.",
+                    ["Spawner Code", "Vendor Code", "Close", "Benefits", "My Account"]);
             }
         }
         else if (gReqKind == "register")
@@ -169,6 +173,21 @@ default
                 tell("Approved! Welcome to FFAP. Your starting balance is " + ffap_field(fields, 2) + " F$. Go find some cards.");
             else
                 tell("You are already registered. Your balance is " + ffap_field(fields, 2) + " F$.");
+            release();
+        }
+        else if (gReqKind == "claim")
+        {
+            // OK|claimed (1 or 0)|amount|balance|seconds until the next week
+            if (ffap_field(fields, 1) == "1")
+            {
+                tell("Your weekly benefits of " + ffap_field(fields, 2) + " F$ have been added. Balance: " + ffap_field(fields, 3) + " F$");
+            }
+            else
+            {
+                integer wait = (integer)ffap_field(fields, 4);
+                tell("You have already claimed this week's benefits. The next are ready in "
+                    + (string)(wait / 86400) + " day(s) and " + (string)((wait % 86400) / 3600) + " hour(s).");
+            }
             release();
         }
         else if (gReqKind == "link")

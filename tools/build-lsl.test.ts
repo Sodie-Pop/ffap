@@ -34,28 +34,34 @@ describe('the real scripts', () => {
   const build = (file: string) =>
     buildScript(readFileSync(join(root, 'src', file), 'utf8'), (name) => readFileSync(join(root, 'lib', name), 'utf8'), values);
   const sources = readdirSync(join(root, 'src')).filter((f) => f.endsWith('.lsl'));
+  // Scripts that never sign a request. They must not contain the build secret:
+  // cards and packs end up owned by other people, and the zone tool talks to no server.
+  const unsignedScripts = ['card.lsl', 'token_pack.lsl', 'zone_tool.lsl'];
+  const signedScripts = sources.filter((f) => !unsignedScripts.includes(f));
 
   it('all build with nothing left to fill in', () => {
-    expect(sources.length).toBeGreaterThan(0);
+    expect(sources).toEqual(expect.arrayContaining([...unsignedScripts, 'terminal.lsl', 'spawner.lsl', 'vendor.lsl']));
     for (const file of sources) {
       const out = build(file);
       expect(out, file).not.toContain('@@');
       expect(out, file).not.toContain('#include');
-      expect(out, file).toContain('https://ffap.cash');
       expect(out.split('{').length, `${file} braces`).toBe(out.split('}').length);
     }
   });
 
-  it('keeps every secret out of the card script', () => {
-    const card = build('card.lsl');
-    expect(card).not.toContain(settings.buildSecret);
-    expect(card).not.toContain(values.LSD_PASS);
-    expect(card).not.toContain('llHMAC');
+  it('keeps every secret out of the scripts that do not sign', () => {
+    for (const file of unsignedScripts) {
+      const out = build(file);
+      expect(out, file).not.toContain(settings.buildSecret);
+      expect(out, file).not.toContain(values.LSD_PASS);
+      expect(out, file).not.toContain('llHMAC');
+      expect(out, file).not.toContain('ffap_unenrolled');
+    }
   });
 
   it('can build copies with no secret in them that become the real script when two lines are pasted', () => {
     const lines = secretLines(values);
-    for (const file of sources.filter((f) => f !== 'card.lsl')) {
+    for (const file of signedScripts) {
       const real = build(file);
       const redacted = buildScript(
         readFileSync(join(root, 'src', file), 'utf8'),
@@ -72,7 +78,7 @@ describe('the real scripts', () => {
   });
 
   it('gives signing scripts the enrollment state exactly once, after their own states', () => {
-    for (const file of sources.filter((f) => f !== 'card.lsl')) {
+    for (const file of signedScripts) {
       const out = build(file);
       expect(out.match(/^state ffap_unenrolled/gm), file).toHaveLength(1);
       expect(out.indexOf('state ffap_unenrolled\n'), file).toBeGreaterThan(out.indexOf('\ndefault\n'));

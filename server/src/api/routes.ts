@@ -118,10 +118,21 @@ export function apiRoutes(deps: Deps): Hono<Env> {
 
   // Reply: OK|registered (1 or 0)|balance|status
   app.post('/terminal/balance', signed('terminal', 'vendor'), (c) => {
-    const avatar = c.get('form').uuid('avatar');
-    const account = deps.accounts.get(avatar);
+    const form = c.get('form');
+    const avatar = form.uuid('avatar');
+    const name = form.optional('name', 64);
+    let account = deps.accounts.get(avatar);
+    // Keeps the name on record current, and fills it in for accounts carried over without one.
+    if (account && name && name !== account.display_name) account = deps.accounts.ensure(avatar, name).account;
     if (!account) return text(c, okLine(0, 0, 'none'));
     return text(c, okLine(1, deps.ledger.balance(avatar, 'FS'), account.status));
+  });
+
+  // Pays the weekly allotment if the avatar has not had it this week (weeks start Monday 00:00 SLT).
+  // Reply: OK|claimed (1 or 0)|amount|balance|seconds until the next week
+  app.post('/terminal/claim', signed('terminal'), (c) => {
+    const result = deps.extras.claimAllotment(c.get('form').uuid('avatar'), `object:${c.get('object').key_id}`);
+    return text(c, okLine(result.claimed ? 1 : 0, result.amount, result.balance, result.nextIn));
   });
 
   // --- Spawner ---------------------------------------------------------------
@@ -161,6 +172,39 @@ export function apiRoutes(deps: Deps): Hono<Env> {
     const form = new Form(await c.req.text());
     const result = deps.cards.collect(form.string('token', 64), form.uuid('avatar'));
     return text(c, okLine(result.value, result.balance));
+  });
+
+  // --- Hunt card -------------------------------------------------------------
+
+  // A hand-placed card credits the avatar who touched it. Each avatar gets each card once.
+  // Reply: OK|value|balance
+  app.post('/hunt/collect', signed('huntcard'), (c) => {
+    const result = deps.extras.collectHuntCard(c.get('object'), c.get('form').uuid('avatar'));
+    return text(c, okLine(result.value, result.balance));
+  });
+
+  // --- Token pack ------------------------------------------------------------
+
+  // A pack carries a one-time code and no object key, so these two are not signed.
+  const requireSecondLife = (c: Context): void => {
+    if (deps.config.requireSlHeaders && slHeaders(c).shard !== 'Production') {
+      throw new ApiError(403, 'NOT_SECOND_LIFE', 'Request did not come from a Second Life object');
+    }
+  };
+
+  // Lets a pack confirm a code typed into it. Reply: OK|tokens|claimed (1 or 0)
+  app.post('/pack/check', async (c) => {
+    requireSecondLife(c);
+    const pack = deps.extras.checkPack(new Form(await c.req.text()).string('code', 40));
+    return text(c, okLine(pack.tokens, pack.claimed ? 1 : 0));
+  });
+
+  // Credits the pack's tokens to its owner. Reply: OK|tokens|token balance
+  app.post('/pack/claim', async (c) => {
+    requireSecondLife(c);
+    const form = new Form(await c.req.text());
+    const result = deps.extras.claimPack(form.string('code', 40), form.uuid('avatar'));
+    return text(c, okLine(result.tokens, result.balance));
   });
 
   // --- Token seller ----------------------------------------------------------

@@ -6,6 +6,7 @@ import type { Deps } from '../deps.ts';
 import type { Currency } from '../ledger/ledger.ts';
 import { ApiError } from '../protocol/wire.ts';
 import { parseUuid } from '../util/ids.ts';
+import { sltToUnix } from '../util/slt.ts';
 import { notice, page, type Html } from './layout.ts';
 import { field, formatTime, sessionGuards, type WebEnv } from './session.ts';
 
@@ -17,6 +18,7 @@ const MESSAGES: Record<string, [text: string, tone: 'ok' | 'error']> = {
   cap: ['Parcel cap saved.', 'ok'],
   merchant: ['Merchant status changed.', 'ok'],
   merge: ['Directory listing saved.', 'ok'],
+  hunt: ['Hunt card saved.', 'ok'],
   invalid: ['That did not work. Check the values and try again.', 'error'],
   funds: ['The account does not hold that much.', 'error'],
   reason: ['A reason is required.', 'error'],
@@ -380,6 +382,120 @@ export function adminRoutes(deps: Deps): Hono<WebEnv> {
     if (!key || (status !== 'approved' && status !== 'blocked')) return c.notFound();
     const changed = deps.shop.setMerchantStatus(c.get('session').avatarKey, key, status);
     return changed ? c.redirect('/admin/merchants?m=merchant', 303) : c.notFound();
+  });
+
+  // --- Hunt cards ------------------------------------------------------------
+
+  app.get('/hunt', (c) => {
+    const csrf = c.get('session').csrf;
+    const rows = deps.extras.listHuntCards();
+    const localSlt = (ts: number | null) =>
+      ts === null
+        ? ''
+        : new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Los_Angeles', dateStyle: 'short', timeStyle: 'short' })
+            .format(new Date(ts * 1000))
+            .replace(' ', 'T');
+    return c.html(
+      page(
+        'Hunt cards',
+        html`<h1>Hunt cards</h1>
+          ${flash(c.req.query('m'))}
+          <p class="muted">Hand-placed cards that stay in world and pay each avatar once. Issue a <code>huntcard</code> code on the
+            Objects page, set the card up in world, then give it a value here. A card with value 0 pays nothing.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Card</th><th>Owner</th><th class="num">Collected</th><th>Settings</th></tr></thead>
+            <tbody>${rows.map(
+              (h) => html`<tr>
+                <td>${h.object_name ?? ''}<div class="muted">${h.region ?? ''} · ${h.status} · seen ${formatTime(h.last_seen)}</div></td>
+                <td class="key">${h.owner_key}</td><td class="num">${h.claims}</td>
+                <td><form method="post" action="/admin/hunt/${h.key_id}" class="row">
+                  <input type="hidden" name="_csrf" value="${csrf}" />
+                  <label>Label <input type="text" name="label" maxlength="63" value="${h.label ?? ''}" /></label>
+                  <label>F$ <input type="number" name="value" min="0" max="100" step="1" value="${h.value}" required /></label>
+                  <label>Ends (SLT, optional) <input type="datetime-local" name="expires" value="${localSlt(h.expires_at)}" /></label>
+                  <label>On <select name="active"><option value="1" ${h.active ? 'selected' : ''}>Yes</option>
+                    <option value="0" ${h.active ? '' : 'selected'}>No</option></select></label>
+                  <button type="submit" class="secondary">Save</button></form></td></tr>`,
+            )}</tbody>
+          </table></div>
+          ${rows.length === 0 ? html`<p class="muted">No hunt card has been set up yet.</p>` : ''}`,
+        'admin',
+      ),
+    );
+  });
+
+  app.post('/hunt/:keyId', requireCsrf, async (c) => {
+    const form = await c.req.parseBody();
+    const expires = field(form, 'expires');
+    let code = 'hunt';
+    try {
+      const expiresAt = expires === '' ? null : sltToUnix(expires);
+      if (expiresAt === undefined) throw new ApiError(400, 'BAD_REQUEST');
+      const saved = deps.extras.configureHuntCard(c.get('session').avatarKey, c.req.param('keyId'), {
+        label: field(form, 'label'),
+        value: Number(field(form, 'value')),
+        active: field(form, 'active') !== '0',
+        expiresAt,
+      });
+      if (!saved) return c.notFound();
+    } catch (error) {
+      code = failureCode(error);
+    }
+    return c.redirect(`/admin/hunt?m=${code}`, 303);
+  });
+
+  // --- Token packs -----------------------------------------------------------
+
+  const packsPage = (csrf: string, extra: Html | '' = ''): Html => {
+    const batches = deps.extras.packBatches();
+    return page(
+      'Token packs',
+      html`<h1>Token packs</h1>
+        ${extra}
+        <p class="muted">Frenzy token packs to sell as objects. Each unit needs its own code: rez the pack, touch it, and enter one.
+          A code works once.</p>
+        <form method="post" action="/admin/packs" class="row">
+          <input type="hidden" name="_csrf" value="${csrf}" />
+          <label>Batch name <input type="text" name="batch" maxlength="40" required /></label>
+          <label>Packs <input type="number" name="count" min="1" max="200" step="1" value="10" required /></label>
+          <label>Tokens in each <input type="number" name="tokens" min="1" max="100" step="1" value="1" required /></label>
+          <button type="submit">Create codes</button>
+        </form>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Batch</th><th class="num">Tokens each</th><th class="num">Packs</th><th class="num">Claimed</th><th>Created</th></tr></thead>
+          <tbody>${batches.map(
+            (b) => html`<tr><td>${b.batch}</td><td class="num">${b.tokens}</td><td class="num">${b.total}</td>
+              <td class="num">${b.claimed}</td><td>${formatTime(b.created_at)}</td></tr>`,
+          )}</tbody>
+        </table></div>`,
+      'admin',
+    );
+  };
+
+  app.get('/packs', (c) => c.html(packsPage(c.get('session').csrf)));
+
+  app.post('/packs', requireCsrf, async (c) => {
+    const session = c.get('session');
+    const form = await c.req.parseBody();
+    try {
+      const codes = deps.extras.generatePacks(
+        session.avatarKey,
+        Number(field(form, 'count')),
+        Number(field(form, 'tokens')),
+        field(form, 'batch'),
+      );
+      // Shown once, in the response to the POST. Only hashes are kept.
+      return c.html(
+        packsPage(
+          session.csrf,
+          html`<div class="card"><p><strong>${codes.length} code(s) created.</strong> Copy them now: they are not stored and cannot be shown again.</p>
+            <pre class="key">${codes.join('\n')}</pre></div>`,
+        ),
+      );
+    } catch (error) {
+      failureCode(error);
+      return c.html(packsPage(session.csrf, notice('Check the batch name and the numbers, then try again.', 'error')), 400);
+    }
   });
 
   // --- Audit -----------------------------------------------------------------

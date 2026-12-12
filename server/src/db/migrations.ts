@@ -6,6 +6,11 @@ export interface Migration {
   id: number;
   name: string;
   sql: string;
+  /**
+   * Set when the migration drops and recreates a table that others reference. It then runs
+   * with foreign keys switched off, and the references are checked before it is committed.
+   */
+  rebuildsTables?: boolean;
 }
 
 export const migrations: Migration[] = [
@@ -299,6 +304,63 @@ export const migrations: Migration[] = [
       -- admin-set pointer that folds this parcel into another parcel's listing.
       ALTER TABLE parcels ADD COLUMN public_slurl TEXT;
       ALTER TABLE parcels ADD COLUMN merged_into TEXT REFERENCES parcels (parcel_id);
+    `,
+  },
+  {
+    id: 6,
+    name: 'hunt_cards_and_packs',
+    // Rebuilds the objects table to drop its fixed list of kinds, so a new kind of object
+    // no longer needs a schema change. Kinds are checked in code (OBJECT_KINDS).
+    rebuildsTables: true,
+    sql: `
+      CREATE TABLE objects_new (
+        key_id      TEXT PRIMARY KEY,
+        kind        TEXT NOT NULL,
+        secret      TEXT NOT NULL,
+        owner_key   TEXT NOT NULL,
+        object_key  TEXT NOT NULL,
+        object_name TEXT,
+        region      TEXT,
+        status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'pending', 'revoked')),
+        build       TEXT NOT NULL,
+        enrolled_at INTEGER NOT NULL,
+        last_seen   INTEGER
+      ) STRICT;
+      INSERT INTO objects_new SELECT * FROM objects;
+      DROP TABLE objects;
+      ALTER TABLE objects_new RENAME TO objects;
+      CREATE INDEX objects_by_owner ON objects (owner_key);
+
+      -- A hand-placed card that stays in world. Each avatar may collect it once.
+      -- It pays nothing until an admin gives it a value.
+      CREATE TABLE hunt_cards (
+        key_id     TEXT PRIMARY KEY REFERENCES objects (key_id),
+        label      TEXT,
+        value      INTEGER NOT NULL DEFAULT 0 CHECK (value >= 0),
+        active     INTEGER NOT NULL DEFAULT 1,
+        expires_at INTEGER
+      ) STRICT;
+
+      CREATE TABLE hunt_claims (
+        key_id     TEXT NOT NULL REFERENCES objects (key_id),
+        avatar_key TEXT NOT NULL,
+        ts         INTEGER NOT NULL,
+        value      INTEGER NOT NULL,
+        PRIMARY KEY (key_id, avatar_key)
+      ) STRICT, WITHOUT ROWID;
+
+      -- Frenzy token packs sold as objects. Each unit carries a one-time code; only its hash is stored.
+      CREATE TABLE token_packs (
+        code_hash  TEXT PRIMARY KEY,
+        tokens     INTEGER NOT NULL CHECK (tokens > 0),
+        batch      TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        created_by TEXT NOT NULL,
+        claimed_by TEXT,
+        claimed_at INTEGER
+      ) STRICT, WITHOUT ROWID;
+
+      CREATE INDEX token_packs_by_batch ON token_packs (batch);
     `,
   },
 ];

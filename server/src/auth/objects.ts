@@ -5,7 +5,7 @@ import { ApiError } from '../protocol/wire.ts';
 import { hmacBase64, randomToken, safeEqual, sha256Hex } from '../util/crypto.ts';
 import { parseUuid, type Clock } from '../util/ids.ts';
 
-export const OBJECT_KINDS = ['terminal', 'spawner', 'vendor', 'seller'] as const;
+export const OBJECT_KINDS = ['terminal', 'spawner', 'vendor', 'seller', 'huntcard'] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export interface ObjectRow {

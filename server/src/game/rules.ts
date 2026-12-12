@@ -7,6 +7,10 @@
 export const GAME = {
   /** F$ granted once, when an avatar first registers. */
   startingBalance: 25,
+  /** F$ an avatar may claim once a week at a terminal. The week turns over on Monday at midnight SLT. */
+  weeklyAllotment: 100,
+  /** The most a single hunt card may pay. */
+  maxHuntValue: 100,
   /** How long an uncollected card stays valid, in seconds. */
   cardTtlSeconds: 600,
   /** One new card per spawner per this many seconds. */

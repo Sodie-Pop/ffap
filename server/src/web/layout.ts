@@ -10,7 +10,7 @@ export function page(title: string, body: Html, nav: Nav = 'none'): Html {
   const links =
     nav === 'admin'
       ? html`<a href="/admin">Dashboard</a><a href="/admin/accounts">Accounts</a><a href="/admin/objects">Objects</a>
-          <a href="/admin/merchants">Merchants</a><a href="/admin/parcels">Parcels</a><a href="/admin/audit">Audit</a><a href="/me">My account</a>`
+          <a href="/admin/merchants">Merchants</a><a href="/admin/hunt">Hunt cards</a><a href="/admin/packs">Token packs</a><a href="/admin/parcels">Parcels</a><a href="/admin/audit">Audit</a><a href="/me">My account</a>`
       : nav === 'user'
         ? html`<a href="/me">My account</a>`
         : '';

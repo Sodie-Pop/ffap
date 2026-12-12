@@ -19,6 +19,9 @@ const KIND_LABELS: Record<string, string> = {
   opening_balance: 'Balance carried over',
   purchase: 'Purchase',
   refund: 'Refund',
+  allotment: 'Weekly benefits',
+  hunt_card: 'Hunt card collected',
+  token_convert: 'Traded for frenzy tokens',
 };
 
 /** A purchase is one ledger kind seen from two sides: money out for the buyer, in for the merchant. */

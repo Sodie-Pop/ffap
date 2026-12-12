@@ -33,6 +33,18 @@ function offsetAt(ts: number): number {
   return ts - wall;
 }
 
+/** Unix time of the most recent Monday 00:00 SLT at or before the given instant. */
+export function sltWeekStart(ts: number): number {
+  const parts = wallClock.formatToParts(new Date(ts * 1000));
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  // Work in "wall-clock as if UTC" to find the Monday, then convert that wall time back.
+  const wallMidnight = Date.UTC(part('year'), part('month') - 1, part('day')) / 1000;
+  const daysSinceMonday = (new Date(wallMidnight * 1000).getUTCDay() + 6) % 7;
+  const monday = new Date((wallMidnight - daysSinceMonday * 86400) * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return sltToUnix(`${monday.getUTCFullYear()}-${pad(monday.getUTCMonth() + 1)}-${pad(monday.getUTCDate())}T00:00`)!;
+}
+
 /**
  * Converts a wall-clock time in SLT, as an <input type="datetime-local"> gives it
  * ("2026-12-12T18:30"), to Unix seconds. Returns undefined if it is not in that form.

@@ -16,8 +16,11 @@ export function openDb(path: string): Db {
   return db;
 }
 
-/** Applies any migrations that have not run yet. Returns the names applied. */
-export function migrate(db: Db): string[] {
+/**
+ * Applies any migrations that have not run yet. Returns the names applied.
+ * `upTo` stops after that migration id; tests use it to build an older database.
+ */
+export function migrate(db: Db, upTo = Number.MAX_SAFE_INTEGER): string[] {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id         INTEGER PRIMARY KEY,
@@ -33,11 +36,26 @@ export function migrate(db: Db): string[] {
   const ran: string[] = [];
 
   for (const migration of [...migrations].sort((a, b) => a.id - b.id)) {
-    if (applied.has(migration.id)) continue;
-    db.transaction(() => {
+    if (applied.has(migration.id) || migration.id > upTo) continue;
+    const apply = db.transaction(() => {
       db.exec(migration.sql);
+      if (migration.rebuildsTables) {
+        const broken = db.pragma('foreign_key_check') as unknown[];
+        if (broken.length > 0) throw new Error(`migration ${migration.id} left ${broken.length} broken reference(s)`);
+      }
       record.run(migration.id, migration.name, Math.floor(Date.now() / 1000));
-    })();
+    });
+    if (migration.rebuildsTables) {
+      // SQLite's documented way to recreate a referenced table: the setting cannot change inside a transaction.
+      db.pragma('foreign_keys = OFF');
+      try {
+        apply();
+      } finally {
+        db.pragma('foreign_keys = ON');
+      }
+    } else {
+      apply();
+    }
     ran.push(`${String(migration.id).padStart(3, '0')}_${migration.name}`);
   }
   return ran;

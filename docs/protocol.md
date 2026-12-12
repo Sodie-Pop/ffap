@@ -74,6 +74,21 @@ command line (any kind). It is bound to one avatar and one kind, lasts 15 minute
 | `/v1/vendor/linden-sale` | vendor | `buyer`, `amount`, `ref` | `OK` |
 
 | `/v1/seller/credit` | seller | `buyer`, `lindens`, `ref` | `OK|tokens credited|buyer's token balance` |
+| `/v1/terminal/claim` | terminal | `avatar` | `OK|claimed (1 or 0)|amount|balance|seconds until the next week` |
+| `/v1/hunt/collect` | huntcard | `avatar` | `OK|value|balance` |
+| `/v1/pack/check` | token pack (unsigned) | `code` | `OK|tokens|claimed (1 or 0)` |
+| `/v1/pack/claim` | token pack (unsigned) | `code`, `avatar` | `OK|tokens|token balance` |
+
+### Weekly allotment, hunt cards and token packs
+
+- **Weekly allotment.** A terminal's claim pays a fixed amount once per avatar per week. The week
+  turns over on Monday at 00:00 SLT. A second claim in the same week returns `claimed` 0 and pays nothing.
+- **Hunt cards.** A hand-placed card of kind `huntcard`, enrolled with a code that only the admin
+  panel or the command line can issue. It pays nothing until an admin gives it a value
+  (`NOT_ACTIVE`). Each avatar collects each card once (`ALREADY_COLLECTED`).
+- **Token packs.** A pack object carries a one-time code and no object key. `check` lets the
+  seller confirm a code typed into a unit; `claim` credits the tokens to the pack's owner and uses
+  the code up (`GONE` afterwards). An unknown code answers `NO_PACK` to `check`.
 
 ### Frenzies
 
